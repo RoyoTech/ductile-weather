@@ -290,7 +290,15 @@ pub fn weather_icon(code: u8) -> WeatherIcon {
     }
 }
 
-/// Temperatura redondeada sin decimales y sin "-0".
+/// Temperatura observada con un decimal y sin "-0" (requisito de AC-2).
+pub fn format_temperature_precise(celsius: f64, unit: TemperatureUnit) -> String {
+    let value = unit.convert_from_celsius(celsius);
+    let rounded = (value * 10.0).round() / 10.0;
+    let normalized = if rounded == 0.0 { 0.0 } else { rounded };
+    format!("{normalized:.1}\u{00b0}")
+}
+
+/// Temperatura redondeada sin decimales y sin "-0" para barras y filas.
 pub fn format_temperature(celsius: f64, unit: TemperatureUnit) -> String {
     let value = unit.convert_from_celsius(celsius);
     let rounded = value.round();
@@ -406,6 +414,43 @@ mod tests {
         );
         assert_eq!(TemperatureUnit::Celsius.symbol(), "\u{00b0}C");
         assert_eq!(TemperatureUnit::default(), TemperatureUnit::Celsius);
+    }
+
+    #[test]
+    fn precise_temperature_formatting_keeps_one_decimal() {
+        assert_eq!(
+            format_temperature_precise(21.34, TemperatureUnit::Celsius),
+            "21.3\u{00b0}"
+        );
+        assert_eq!(
+            format_temperature_precise(21.0, TemperatureUnit::Celsius),
+            "21.0\u{00b0}"
+        );
+        assert_eq!(
+            format_temperature_precise(20.94, TemperatureUnit::Celsius),
+            "20.9\u{00b0}"
+        );
+        assert_eq!(
+            format_temperature_precise(-0.04, TemperatureUnit::Celsius),
+            "0.0\u{00b0}"
+        );
+        assert_eq!(
+            format_temperature_precise(-3.64, TemperatureUnit::Celsius),
+            "-3.6\u{00b0}"
+        );
+        assert_eq!(
+            format_temperature_precise(20.0, TemperatureUnit::Fahrenheit),
+            "68.0\u{00b0}"
+        );
+        assert_eq!(
+            format_temperature_precise(-40.0, TemperatureUnit::Fahrenheit),
+            "-40.0\u{00b0}"
+        );
+        // La lista diaria mantiene el entero: las dos funciones conviven.
+        assert_eq!(
+            format_temperature(21.34, TemperatureUnit::Celsius),
+            "21\u{00b0}"
+        );
     }
 
     #[test]

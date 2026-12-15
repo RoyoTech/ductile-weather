@@ -585,7 +585,7 @@ fn paint_forecast(ui: &mut egui::Ui, forecast: &Forecast, unit: TemperatureUnit)
             weather::weather_icon(forecast.current.code),
             theme::PINK,
         );
-        let temperature = weather::format_temperature(forecast.current.temperature_c, unit);
+        let temperature = weather::format_temperature_precise(forecast.current.temperature_c, unit);
         theme::paint_gradient_text(
             painter,
             egui::pos2(hero.left() + 104.0, hero.top()),
@@ -607,7 +607,7 @@ fn paint_forecast(ui: &mut egui::Ui, forecast: &Forecast, unit: TemperatureUnit)
             Align2::LEFT_TOP,
             format!(
                 "Sensación de {}",
-                weather::format_temperature(forecast.current.apparent_c, unit)
+                weather::format_temperature_precise(forecast.current.apparent_c, unit)
             ),
             theme::inter_regular(12.5),
             theme::TEXT_SECONDARY,
