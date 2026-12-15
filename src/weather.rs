@@ -291,11 +291,13 @@ pub fn weather_icon(code: u8) -> WeatherIcon {
 }
 
 /// Temperatura observada con un decimal y sin "-0" (requisito de AC-2).
+///
+/// La interfaz esta en espanol: el separador decimal es la coma.
 pub fn format_temperature_precise(celsius: f64, unit: TemperatureUnit) -> String {
     let value = unit.convert_from_celsius(celsius);
     let rounded = (value * 10.0).round() / 10.0;
     let normalized = if rounded == 0.0 { 0.0 } else { rounded };
-    format!("{normalized:.1}\u{00b0}")
+    format!("{normalized:.1}\u{00b0}").replace('.', ",")
 }
 
 /// Temperatura redondeada sin decimales y sin "-0" para barras y filas.
@@ -420,31 +422,31 @@ mod tests {
     fn precise_temperature_formatting_keeps_one_decimal() {
         assert_eq!(
             format_temperature_precise(21.34, TemperatureUnit::Celsius),
-            "21.3\u{00b0}"
+            "21,3\u{00b0}"
         );
         assert_eq!(
             format_temperature_precise(21.0, TemperatureUnit::Celsius),
-            "21.0\u{00b0}"
+            "21,0\u{00b0}"
         );
         assert_eq!(
             format_temperature_precise(20.94, TemperatureUnit::Celsius),
-            "20.9\u{00b0}"
+            "20,9\u{00b0}"
         );
         assert_eq!(
             format_temperature_precise(-0.04, TemperatureUnit::Celsius),
-            "0.0\u{00b0}"
+            "0,0\u{00b0}"
         );
         assert_eq!(
             format_temperature_precise(-3.64, TemperatureUnit::Celsius),
-            "-3.6\u{00b0}"
+            "-3,6\u{00b0}"
         );
         assert_eq!(
             format_temperature_precise(20.0, TemperatureUnit::Fahrenheit),
-            "68.0\u{00b0}"
+            "68,0\u{00b0}"
         );
         assert_eq!(
             format_temperature_precise(-40.0, TemperatureUnit::Fahrenheit),
-            "-40.0\u{00b0}"
+            "-40,0\u{00b0}"
         );
         // La lista diaria mantiene el entero: las dos funciones conviven.
         assert_eq!(
