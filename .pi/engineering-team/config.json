@@ -1,0 +1,10 @@
+{
+  "commands": [
+    {
+      "name": "format",
+      "command": "scripts\\verify.cmd",
+      "args": [],
+      "timeoutMs": 900000
+    }
+  ]
+}
