@@ -313,7 +313,11 @@ impl DuctileApp {
 
     fn header_ui(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
-        let drag = ui.interact(rect, ui.scope_id().with("ductile-drag"), Sense::drag());
+        let drag = ui.interact(
+            rect,
+            ui.scope_id().with("ductile-drag"),
+            Sense::click_and_drag(),
+        );
         if drag.drag_started() {
             ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
         }
