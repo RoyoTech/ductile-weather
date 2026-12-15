@@ -67,6 +67,11 @@ pub fn config_path() -> Option<PathBuf> {
     Some(path)
 }
 
+/// Indica si ya existe un fichero de configuracion en disco.
+pub fn exists() -> bool {
+    config_path().is_some_and(|path| path.exists())
+}
+
 /// Lee la configuracion y devuelve un aviso opcional para la interfaz.
 pub fn load() -> (AppConfig, Option<String>) {
     let Some(path) = config_path() else {

@@ -27,10 +27,10 @@ pub const SKY: Color32 = Color32::from_rgb(0xA9, 0xDC, 0xF7);
 pub const PURPLE: Color32 = Color32::from_rgb(0xC3, 0xB0, 0xF5);
 /// Texto principal.
 pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xF7, 0xF3, 0xFA);
-/// Texto secundario (blanco al 59 %).
-pub const TEXT_SECONDARY: Color32 = Color32::from_rgba_premultiplied(150, 150, 150, 150);
-/// Separadores de 1 px al 8 % de blanco.
-pub const SEPARATOR: Color32 = Color32::from_rgba_premultiplied(20, 20, 20, 20);
+/// Texto secundario (blanco al 71 %).
+pub const TEXT_SECONDARY: Color32 = Color32::from_rgba_premultiplied(180, 180, 180, 180);
+/// Separadores de 1 px al 10 % de blanco.
+pub const SEPARATOR: Color32 = Color32::from_rgba_premultiplied(26, 26, 26, 26);
 
 /// Tamano de la temperatura del heroe.
 pub const TEMP_SIZE: f32 = 68.0;
@@ -53,7 +53,7 @@ pub const CONTROL_RADIUS: u8 = 10;
 /// Duracion de la animacion de hover.
 pub const HOVER_TIME: f32 = 0.12;
 /// Tamano de los epigrafes de seccion.
-pub const SECTION_SIZE: f32 = 11.0;
+pub const SECTION_SIZE: f32 = 11.5;
 /// Tamano de la ventana.
 pub const WINDOW_SIZE: [f32; 2] = [380.0, 560.0];
 
@@ -237,13 +237,13 @@ pub fn paint_window_background(painter: &Painter, rect: Rect) {
     }
 }
 
-/// Halo suave de 24 circulos concentricos tras el heroe.
+/// Halo suave de circulos concentricos tras el heroe.
 pub fn paint_halo(painter: &Painter, center: Pos2, radius: f32) {
     const RINGS: usize = 32;
     for index in 0..RINGS {
         let t = index as f32 / (RINGS - 1) as f32;
         let ring_radius = radius * (1.0 - 0.86 * t);
-        let alpha = (3.0 + 13.0 * t) as u8;
+        let alpha = (1.0 + 3.0 * t) as u8;
         painter.circle_filled(
             center,
             ring_radius,
@@ -335,14 +335,12 @@ pub fn icon_button(ui: &mut Ui, icon: UiIcon, tooltip: &str) -> bool {
     let progress =
         ui.ctx()
             .animate_bool_with_time(response.id, response.hovered() && enabled, HOVER_TIME);
-    if progress > 0.0 {
-        let alpha = (10.0 + 26.0 * progress) as u8;
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(CONTROL_RADIUS),
-            Color32::from_white_alpha(alpha),
-        );
-    }
+    let alpha = (8.0 + 26.0 * progress) as u8;
+    ui.painter().rect_filled(
+        rect,
+        CornerRadius::same(CONTROL_RADIUS),
+        Color32::from_white_alpha(alpha),
+    );
     let tint = if enabled {
         TEXT_PRIMARY
     } else {
@@ -352,14 +350,33 @@ pub fn icon_button(ui: &mut Ui, icon: UiIcon, tooltip: &str) -> bool {
     response.on_hover_text(tooltip).clicked()
 }
 
-/// Boton compacto de texto (unidad de temperatura, reintentar).
+/// Boton compacto de 28x28 con etiqueta: misma forma que los botones de icono.
+pub fn badge_button(ui: &mut Ui, label: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
+    let progress = ui
+        .ctx()
+        .animate_bool_with_time(response.id, response.hovered(), HOVER_TIME);
+    let fill = Color32::from_white_alpha((8.0 + 26.0 * progress) as u8);
+    let painter = ui.painter();
+    painter.rect_filled(rect, CornerRadius::same(CONTROL_RADIUS), fill);
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        label,
+        inter_medium(11.5),
+        TEXT_PRIMARY,
+    );
+    response
+}
+
+/// Boton compacto de texto (reintentar).
 pub fn pill_button(ui: &mut Ui, label: &str) -> Response {
     let width = (label.chars().count() as f32 * 8.0 + 22.0).max(40.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 26.0), Sense::click());
     let progress = ui
         .ctx()
         .animate_bool_with_time(response.id, response.hovered(), HOVER_TIME);
-    let fill = Color32::from_white_alpha((12.0 + 22.0 * progress) as u8);
+    let fill = Color32::from_white_alpha((8.0 + 24.0 * progress) as u8);
     let painter = ui.painter();
     painter.rect_filled(rect, CornerRadius::same(CONTROL_RADIUS), fill);
     painter.text(
@@ -381,9 +398,9 @@ pub fn range_bar(
     week_min: f64,
     week_max: f64,
 ) {
-    let thickness = 4.0_f32.min(rect.height()).max(2.0);
+    let thickness = 5.0_f32.min(rect.height()).max(2.0);
     let track = Rect::from_center_size(rect.center(), Vec2::new(rect.width(), thickness));
-    painter.rect_filled(track, CornerRadius::same(2), Color32::from_white_alpha(20));
+    painter.rect_filled(track, CornerRadius::same(3), Color32::from_white_alpha(38));
 
     let span = (week_max - week_min).max(0.001);
     let start = ((minimum - week_min) / span).clamp(0.0, 1.0) as f32;
@@ -432,8 +449,8 @@ mod tests {
         assert_eq!(PINK, Color32::from_rgb(0xFF, 0xC2, 0xD9));
         assert_eq!(SKY, Color32::from_rgb(0xA9, 0xDC, 0xF7));
         assert_eq!(PURPLE, Color32::from_rgb(0xC3, 0xB0, 0xF5));
-        assert_eq!(TEXT_SECONDARY.a(), 150);
-        assert_eq!(SEPARATOR.a(), 20);
+        assert_eq!(TEXT_SECONDARY.a(), 180);
+        assert_eq!(SEPARATOR.a(), 26);
     }
 
     #[test]

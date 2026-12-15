@@ -149,6 +149,9 @@ impl DuctileApp {
             next_refresh_at: None,
             notice: warning,
         };
+        if !config::exists() {
+            let _ = config::save(&app.config);
+        }
         app.request_forecast(true);
         app
     }
@@ -322,17 +325,41 @@ impl DuctileApp {
             if theme::icon_button(ui, UiIcon::Pin, "Siempre visible") {
                 self.toggle_pin(ui.ctx());
             }
-            ui.add_space(2.0);
-            let title = self.config.city.display_name();
-            ui.add(
-                egui::Label::new(
-                    RichText::new(title)
-                        .font(theme::inter_medium(14.0))
-                        .color(theme::TEXT_PRIMARY),
-                )
-                .truncate(),
-            );
         });
+
+        // La ciudad se ancla a la izquierda de la cabecera, sin empujar los botones.
+        let title_rect = egui::Rect::from_min_max(
+            egui::pos2(rect.left(), rect.center().y - 9.0),
+            egui::pos2(
+                (rect.right() - 66.0).max(rect.left()),
+                rect.center().y + 9.0,
+            ),
+        );
+        let title = self.config.city.display_name();
+        let mut job = egui::text::LayoutJob::single_section(
+            title,
+            egui::TextFormat {
+                font_id: theme::inter_medium(14.0),
+                color: theme::TEXT_PRIMARY,
+                ..Default::default()
+            },
+        );
+        job.wrap = egui::text::TextWrapping {
+            max_width: title_rect.width(),
+            max_rows: 1,
+            overflow_character: Some('…'),
+            ..Default::default()
+        };
+        let painter = ui.painter();
+        let galley = painter.layout_job(job);
+        painter.galley(
+            egui::pos2(
+                title_rect.left(),
+                title_rect.center().y - galley.size().y * 0.5,
+            ),
+            galley,
+            theme::TEXT_PRIMARY,
+        );
     }
 
     fn footer_ui(&mut self, ui: &mut egui::Ui) {
@@ -350,7 +377,7 @@ impl DuctileApp {
             if refresh {
                 self.request_forecast(false);
             }
-            if theme::pill_button(ui, self.config.unit.symbol()).clicked() {
+            if theme::badge_button(ui, self.config.unit.symbol()).clicked() {
                 self.config.unit = self.config.unit.toggle();
                 self.persist();
             }
@@ -541,7 +568,7 @@ fn paint_forecast(ui: &mut egui::Ui, forecast: &Forecast, unit: TemperatureUnit)
         let painter = ui.painter();
         theme::paint_halo(
             painter,
-            egui::pos2(hero.left() + 157.0, hero.top() + 42.0),
+            egui::pos2(hero.left() + 165.0, hero.top() + 42.0),
             88.0,
         );
         let icon_rect = egui::Rect::from_min_size(
@@ -557,7 +584,7 @@ fn paint_forecast(ui: &mut egui::Ui, forecast: &Forecast, unit: TemperatureUnit)
         let temperature = weather::format_temperature(forecast.current.temperature_c, unit);
         theme::paint_gradient_text(
             painter,
-            egui::pos2(hero.left() + 92.0, hero.top()),
+            egui::pos2(hero.left() + 104.0, hero.top()),
             &temperature,
             theme::inter_light(theme::TEMP_SIZE),
             theme::PINK,
@@ -565,20 +592,20 @@ fn paint_forecast(ui: &mut egui::Ui, forecast: &Forecast, unit: TemperatureUnit)
             theme::TEMP_TRACKING,
         );
         painter.text(
-            egui::pos2(hero.left() + 92.0, hero.top() + 84.0),
+            egui::pos2(hero.left() + 104.0, hero.top() + 84.0),
             Align2::LEFT_TOP,
             weather::condition_es(forecast.current.code),
             theme::inter_regular(15.0),
             theme::TEXT_PRIMARY,
         );
         painter.text(
-            egui::pos2(hero.left() + 92.0, hero.top() + 104.0),
+            egui::pos2(hero.left() + 104.0, hero.top() + 104.0),
             Align2::LEFT_TOP,
             format!(
                 "Sensación de {}",
                 weather::format_temperature(forecast.current.apparent_c, unit)
             ),
-            theme::inter_regular(12.0),
+            theme::inter_regular(12.5),
             theme::TEXT_SECONDARY,
         );
     }
@@ -615,7 +642,7 @@ fn paint_forecast(ui: &mut egui::Ui, forecast: &Forecast, unit: TemperatureUnit)
             egui::pos2(row.left() + 4.0, row.center().y),
             Align2::LEFT_CENTER,
             label,
-            theme::inter_medium(12.5),
+            theme::inter_medium(13.0),
             if index == 0 {
                 theme::TEXT_PRIMARY
             } else {
@@ -629,14 +656,19 @@ fn paint_forecast(ui: &mut egui::Ui, forecast: &Forecast, unit: TemperatureUnit)
         icons::paint_weather_icon(
             painter,
             icon_rect,
-            weather::weather_icon(day.code),
+            // El dia de hoy usa el codigo actual: asi la lista concuerda con el heroe.
+            weather::weather_icon(if index == 0 {
+                forecast.current.code
+            } else {
+                day.code
+            }),
             theme::SKY,
         );
         painter.text(
             egui::pos2(row.left() + 96.0 + 36.0, row.center().y),
             Align2::RIGHT_CENTER,
             weather::format_temperature(day.temp_min_c, unit),
-            theme::inter_regular(12.0),
+            theme::inter_regular(12.5),
             theme::TEXT_SECONDARY,
         );
         let bar = egui::Rect::from_min_max(
@@ -655,7 +687,7 @@ fn paint_forecast(ui: &mut egui::Ui, forecast: &Forecast, unit: TemperatureUnit)
             egui::pos2(row.right() - 4.0, row.center().y),
             Align2::RIGHT_CENTER,
             weather::format_temperature(day.temp_max_c, unit),
-            theme::inter_semibold(12.5),
+            theme::inter_semibold(13.0),
             theme::TEXT_PRIMARY,
         );
     }
