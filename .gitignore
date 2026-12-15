@@ -1,7 +1,11 @@
 /target
-**/*.rs.bk
+/dist
+*.exe
+*.zip
+*.tmp
 *.pdb
 *.log
+**/*.rs.bk
 /.pi/engineering-team/worktrees/
 /.pi/engineering-team/runs/
 .DS_Store

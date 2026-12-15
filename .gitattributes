@@ -1,5 +1,6 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
 *.ttf binary
+*.png binary
 assets/** binary
 Cargo.lock text eol=lf
