@@ -398,15 +398,18 @@ impl DuctileApp {
                     }
                     _ => "Fuente: Open-Meteo".to_owned(),
                 };
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(label)
-                            .font(theme::inter_regular(10.5))
-                            .color(theme::TEXT_SECONDARY),
-                    )
-                    .truncate(),
-                )
-                .on_hover_text(tooltip);
+                let (rect, response) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 16.0), Sense::hover());
+                theme::paint_tabular_text_elided(
+                    &ui.painter_at(rect),
+                    egui::pos2(rect.left(), rect.center().y),
+                    Align2::LEFT_CENTER,
+                    &label,
+                    theme::inter_regular(10.5),
+                    theme::TEXT_SECONDARY,
+                    rect.width(),
+                );
+                let _ = response.on_hover_text(tooltip);
             });
         });
     }
@@ -586,11 +589,11 @@ fn paint_forecast(ui: &mut egui::Ui, forecast: &Forecast, unit: TemperatureUnit)
             theme::PINK,
         );
         let temperature = weather::format_temperature_precise(forecast.current.temperature_c, unit);
-        theme::paint_gradient_text(
+        theme::paint_tabular_gradient_text(
             painter,
             egui::pos2(hero.left() + 104.0, hero.top()),
             &temperature,
-            theme::inter_light(theme::TEMP_SIZE),
+            theme::inter_semibold(theme::TEMP_SIZE),
             theme::PINK,
             theme::SKY,
             theme::TEMP_TRACKING,
@@ -600,16 +603,17 @@ fn paint_forecast(ui: &mut egui::Ui, forecast: &Forecast, unit: TemperatureUnit)
             Align2::LEFT_TOP,
             weather::condition_es(forecast.current.code),
             theme::inter_regular(15.0),
-            theme::TEXT_PRIMARY,
+            theme::TEXT_SECONDARY,
         );
-        painter.text(
+        theme::paint_tabular_text(
+            painter,
             egui::pos2(hero.left() + 104.0, hero.top() + 104.0),
             Align2::LEFT_TOP,
-            format!(
+            &format!(
                 "Sensación de {}",
                 weather::format_temperature_precise(forecast.current.apparent_c, unit)
             ),
-            theme::inter_regular(12.5),
+            theme::inter_regular(12.0),
             theme::TEXT_SECONDARY,
         );
     }
@@ -668,10 +672,11 @@ fn paint_forecast(ui: &mut egui::Ui, forecast: &Forecast, unit: TemperatureUnit)
             }),
             theme::SKY,
         );
-        painter.text(
+        theme::paint_tabular_text(
+            painter,
             egui::pos2(row.left() + 96.0 + 36.0, row.center().y),
             Align2::RIGHT_CENTER,
-            weather::format_temperature(day.temp_min_c, unit),
+            &weather::format_temperature(day.temp_min_c, unit),
             theme::inter_regular(12.5),
             theme::TEXT_SECONDARY,
         );
@@ -687,10 +692,11 @@ fn paint_forecast(ui: &mut egui::Ui, forecast: &Forecast, unit: TemperatureUnit)
             week_min,
             week_max,
         );
-        painter.text(
+        theme::paint_tabular_text(
+            painter,
             egui::pos2(row.right() - 4.0, row.center().y),
             Align2::RIGHT_CENTER,
-            weather::format_temperature(day.temp_max_c, unit),
+            &weather::format_temperature(day.temp_max_c, unit),
             theme::inter_semibold(13.0),
             theme::TEXT_PRIMARY,
         );

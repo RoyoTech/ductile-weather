@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use crate::egui::text::{LayoutJob, TextFormat};
 use crate::egui::{
-    Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Painter, Pos2, Rect,
-    Response, Sense, Stroke, Style, TextStyle, Ui, Vec2, Visuals,
+    Align, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Painter,
+    Pos2, Rect, Response, Sense, Stroke, Style, TextStyle, Ui, Vec2, Visuals,
 };
 
 use crate::egui;
@@ -57,16 +57,10 @@ pub const SECTION_SIZE: f32 = 11.5;
 /// Tamano de la ventana.
 pub const WINDOW_SIZE: [f32; 2] = [380.0, 560.0];
 
-const INTER_LIGHT: &str = "inter_light";
 const INTER_REGULAR: &str = "inter_regular";
 const INTER_MEDIUM: &str = "inter_medium";
 const INTER_SEMIBOLD: &str = "inter_semibold";
 const FALLBACK_FAMILY: &str = "Ubuntu-Light";
-
-/// Fuente Inter Light para la temperatura.
-pub fn inter_light(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(INTER_LIGHT.into()))
-}
 
 /// Fuente Inter Regular para el cuerpo.
 pub fn inter_regular(size: f32) -> FontId {
@@ -83,14 +77,10 @@ pub fn inter_semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(INTER_SEMIBOLD.into()))
 }
 
-/// Registra las cuatro variantes de Inter con Ubuntu-Light como respaldo.
+/// Registra las tres variantes de Inter con Ubuntu-Light como respaldo.
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
-    let faces: [(&str, &'static [u8]); 4] = [
-        (
-            INTER_LIGHT,
-            include_bytes!("../assets/fonts/Inter-Light.ttf"),
-        ),
+    let faces: [(&str, &'static [u8]); 3] = [
         (
             INTER_REGULAR,
             include_bytes!("../assets/fonts/Inter-Regular.ttf"),
@@ -252,50 +242,188 @@ pub fn paint_halo(painter: &Painter, center: Pos2, radius: f32) {
     }
 }
 
-/// Construye un `LayoutJob` con degradado por caracter.
-pub fn gradient_job(
-    text: &str,
-    font: FontId,
-    from: Color32,
-    to: Color32,
-    extra_letter_spacing: f32,
-) -> LayoutJob {
-    let mut job = LayoutJob::default();
-    job.wrap.max_width = f32::INFINITY;
-    let total = text.chars().count().max(1);
-    let divisor = total.saturating_sub(1).max(1) as f32;
-    for (index, character) in text.chars().enumerate() {
-        let t = index as f32 / divisor;
-        let mut buffer = [0_u8; 4];
-        job.append(
-            character.encode_utf8(&mut buffer),
-            0.0,
-            TextFormat {
-                font_id: font.clone(),
-                extra_letter_spacing,
-                color: from.lerp_to_gamma(to, t.clamp(0.0, 1.0)),
-                ..Default::default()
-            },
-        );
-    }
-    job
+/// Resultado de repartir un texto en cifras tabulares.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TabularLayout {
+    /// Posicion x de cada glifo respecto al inicio del texto.
+    pub positions: Vec<f32>,
+    /// Ancho total ocupado por el texto.
+    pub width: f32,
 }
 
-/// Pinta texto con degradado y devuelve el rectangulo ocupado.
-pub fn paint_gradient_text(
+/// Calcula posiciones con cifras tabulares: cada digito ocupa una celda de
+/// ancho `cell_width` y su glifo se centra en ella; el resto de caracteres
+/// conserva su avance. `tracking` se suma entre caracteres consecutivos.
+///
+/// `chars` trae cada caracter con su avance real en la fuente. Separar el
+/// calculo del pintado permite probarlo sin contexto grafico.
+pub fn tabular_positions(chars: &[(char, f32)], cell_width: f32, tracking: f32) -> TabularLayout {
+    let mut positions = Vec::with_capacity(chars.len());
+    let mut cursor = 0.0_f32;
+    for (index, &(ch, advance)) in chars.iter().enumerate() {
+        if ch.is_ascii_digit() {
+            let cell = cell_width.max(advance);
+            positions.push(cursor + (cell - advance) * 0.5);
+            cursor += cell;
+        } else {
+            positions.push(cursor);
+            cursor += advance;
+        }
+        if index + 1 < chars.len() {
+            cursor += tracking;
+        }
+    }
+    TabularLayout {
+        positions,
+        width: cursor,
+    }
+}
+
+/// Mide avances de cada caracter y la celda tabular de los digitos.
+fn measure_chars(painter: &Painter, font: &FontId, chars: &[char]) -> (Vec<f32>, f32) {
+    painter.ctx().fonts_mut(|fonts| {
+        let cell = ('0'..='9')
+            .map(|digit| fonts.glyph_width(font, digit))
+            .fold(0.0_f32, f32::max);
+        let advances: Vec<f32> = chars
+            .iter()
+            .map(|&ch| fonts.glyph_width(font, ch))
+            .collect();
+        (advances, cell)
+    })
+}
+
+/// Pinta un texto con cifras tabulares y color por caracter.
+fn paint_tabular_run(
+    painter: &Painter,
+    anchor: Pos2,
+    align: Align2,
+    text: &str,
+    font: FontId,
+    tracking: f32,
+    color_of: impl Fn(usize, usize) -> Color32,
+) -> Rect {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.is_empty() {
+        return Rect::NOTHING;
+    }
+    let total = chars.len();
+    let measured = {
+        let (advances, cell) = measure_chars(painter, &font, &chars);
+        let pairs: Vec<(char, f32)> = chars.iter().copied().zip(advances).collect();
+        tabular_positions(&pairs, cell, tracking)
+    };
+    let start_x = match align.x() {
+        Align::Min => anchor.x,
+        Align::Center => anchor.x - measured.width * 0.5,
+        Align::Max => anchor.x - measured.width,
+    };
+    let vertical = match align.y() {
+        Align::Min => Align2::LEFT_TOP,
+        Align::Center => Align2::LEFT_CENTER,
+        Align::Max => Align2::LEFT_BOTTOM,
+    };
+    let mut bounds = Rect::NOTHING;
+    for (index, (ch, x)) in chars.iter().zip(measured.positions.iter()).enumerate() {
+        let color = color_of(index, total);
+        let rect = painter.text(
+            Pos2::new(start_x + x, anchor.y),
+            vertical,
+            *ch,
+            font.clone(),
+            color,
+        );
+        bounds = bounds.union(rect);
+    }
+    bounds
+}
+
+/// Pinta texto en un color con cifras tabulares (digitos en celdas iguales).
+pub fn paint_tabular_text(
+    painter: &Painter,
+    anchor: Pos2,
+    align: Align2,
+    text: &str,
+    font: FontId,
+    color: Color32,
+) -> Rect {
+    paint_tabular_run(painter, anchor, align, text, font, 0.0, |_, _| color)
+}
+
+/// Recorta una lista de glifos con `…` hasta que quepa en `max_width`.
+fn truncate_pairs(
+    pairs: &[(char, f32)],
+    cell_width: f32,
+    ellipsis_advance: f32,
+    max_width: f32,
+) -> Vec<(char, f32)> {
+    if tabular_positions(pairs, cell_width, 0.0).width <= max_width {
+        return pairs.to_vec();
+    }
+    let mut keep = pairs.len();
+    while keep > 0 {
+        keep -= 1;
+        let mut trial = pairs[..keep].to_vec();
+        trial.push(('…', ellipsis_advance));
+        if tabular_positions(&trial, cell_width, 0.0).width <= max_width {
+            return trial;
+        }
+    }
+    vec![('…', ellipsis_advance)]
+}
+
+/// Pinta texto tabular en `max_width`; si no cabe, recorta con `…`.
+pub fn paint_tabular_text_elided(
+    painter: &Painter,
+    anchor: Pos2,
+    align: Align2,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    max_width: f32,
+) -> Rect {
+    let chars: Vec<char> = text.chars().collect();
+    let (advances, cell) = measure_chars(painter, &font, &chars);
+    let pairs: Vec<(char, f32)> = chars.iter().copied().zip(advances).collect();
+    let rendered = if tabular_positions(&pairs, cell, 0.0).width <= max_width {
+        text.to_owned()
+    } else {
+        let ellipsis = measure_chars(painter, &font, &['…'])
+            .0
+            .first()
+            .copied()
+            .unwrap_or(0.0);
+        truncate_pairs(&pairs, cell, ellipsis, max_width)
+            .into_iter()
+            .map(|(ch, _)| ch)
+            .collect()
+    };
+    paint_tabular_text(painter, anchor, align, &rendered, font, color)
+}
+
+/// Pinta texto con degradado por caracter y cifras tabulares.
+pub fn paint_tabular_gradient_text(
     painter: &Painter,
     position: Pos2,
     text: &str,
     font: FontId,
     from: Color32,
     to: Color32,
-    extra_letter_spacing: f32,
+    tracking: f32,
 ) -> Rect {
-    let job = gradient_job(text, font, from, to, extra_letter_spacing);
-    let galley = painter.layout_job(job);
-    let rect = Rect::from_min_size(position, galley.size());
-    painter.galley(position, galley, from);
-    rect
+    paint_tabular_run(
+        painter,
+        position,
+        Align2::LEFT_TOP,
+        text,
+        font,
+        tracking,
+        |index, total| {
+            let divisor = total.saturating_sub(1).max(1) as f32;
+            let t = (index as f32 / divisor).clamp(0.0, 1.0);
+            from.lerp_to_gamma(to, t)
+        },
+    )
 }
 
 /// Epigrafe de seccion: 11 px, Medium, mayusculas y tracking positivo.
@@ -466,17 +594,169 @@ mod tests {
         assert_eq!(WINDOW_SIZE, [380.0, 560.0]);
     }
 
+    fn relative_luminance(rgb: [f32; 3]) -> f32 {
+        let channel = |value: f32| {
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2])
+    }
+
+    fn contrast_ratio(first: [f32; 3], second: [f32; 3]) -> f32 {
+        let a = relative_luminance(first);
+        let b = relative_luminance(second);
+        let (high, low) = if a >= b { (a, b) } else { (b, a) };
+        (high + 0.05) / (low + 0.05)
+    }
+
+    fn composite_over(background: Color32) -> [f32; 3] {
+        let alpha = f32::from(TEXT_SECONDARY.a()) / 255.0;
+        let mix = |foreground: u8, under: u8| {
+            (f32::from(foreground) + f32::from(under) * (1.0 - alpha)) / 255.0
+        };
+        [
+            mix(TEXT_SECONDARY.r(), background.r()),
+            mix(TEXT_SECONDARY.g(), background.g()),
+            mix(TEXT_SECONDARY.b(), background.b()),
+        ]
+    }
+
+    fn as_rgb(color: Color32) -> [f32; 3] {
+        [
+            f32::from(color.r()) / 255.0,
+            f32::from(color.g()) / 255.0,
+            f32::from(color.b()) / 255.0,
+        ]
+    }
+
     #[test]
-    fn gradient_job_has_one_section_per_char() {
-        let job = gradient_job(
-            "21\u{00b0}",
-            inter_light(TEMP_SIZE),
-            PINK,
-            SKY,
-            TEMP_TRACKING,
-        );
-        assert_eq!(job.sections.len(), 3);
-        assert_eq!(job.text, "21\u{00b0}");
-        assert_eq!(job.wrap.max_width, f32::INFINITY);
+    fn tabular_positions_center_digits_in_equal_cells() {
+        let chars = [('1', 6.0), ('0', 10.0), ('1', 6.0)];
+        let layout = tabular_positions(&chars, 10.0, 0.0);
+        assert_eq!(layout.positions, vec![2.0, 10.0, 22.0]);
+        assert!((layout.width - 30.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn tabular_positions_keep_cell_centers_still() {
+        let before = [('2', 8.0), ('4', 9.0)];
+        let after = [('2', 8.0), ('5', 10.0)];
+        let first = tabular_positions(&before, 10.0, 0.0);
+        let second = tabular_positions(&after, 10.0, 0.0);
+        assert!((first.width - second.width).abs() < f32::EPSILON);
+        for (index, (position, advance)) in first.positions.iter().zip([8.0, 9.0]).enumerate() {
+            let center = position + advance * 0.5;
+            let other_advance = after[index].1;
+            let other_center = second.positions[index] + other_advance * 0.5;
+            assert!((center - other_center).abs() < f32::EPSILON);
+        }
+    }
+
+    #[test]
+    fn tabular_width_grows_one_cell_per_extra_digit() {
+        let one = tabular_positions(&[('9', 8.0)], 10.0, 0.0);
+        let two = tabular_positions(&[('1', 6.0), ('0', 10.0)], 10.0, 0.0);
+        let three = tabular_positions(&[('1', 6.0), ('0', 10.0), ('0', 10.0)], 10.0, 0.0);
+        assert!((two.width - one.width - 10.0).abs() < f32::EPSILON);
+        assert!((three.width - two.width - 10.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn tabular_positions_apply_tracking_between_chars() {
+        let chars = [('0', 10.0), ('0', 10.0)];
+        let layout = tabular_positions(&chars, 10.0, -1.5);
+        assert_eq!(layout.positions, vec![0.0, 8.5]);
+        assert!((layout.width - 18.5).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn contrast_holds_over_cards_on_ink() {
+        for base in [BG_TOP, BG_BOTTOM] {
+            for card_alpha in [10_u8, 22, 28] {
+                let card = Color32::from_white_alpha(card_alpha);
+                let alpha = f32::from(card.a()) / 255.0;
+                let overlay =
+                    |under: u8, top: f32| (top * alpha + f32::from(under) * (1.0 - alpha)) / 255.0;
+                let background = [
+                    overlay(base.r(), f32::from(card.r())),
+                    overlay(base.g(), f32::from(card.g())),
+                    overlay(base.b(), f32::from(card.b())),
+                ];
+                let foreground = composite_over(base);
+                let ratio = contrast_ratio(foreground, background);
+                assert!(
+                    ratio >= 4.5,
+                    "contraste {ratio:.2} insuficiente sobre tarjeta alfa {card_alpha}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ellipsis_truncation_respects_width() {
+        let pairs = [('A', 6.0), ('1', 10.0), ('2', 10.0), ('3', 10.0)];
+        let full = truncate_pairs(&pairs, 10.0, 8.0, 100.0);
+        assert_eq!(full.len(), 4);
+        assert_eq!(full.last().map(|(ch, _)| *ch), Some('3'));
+        let short = truncate_pairs(&pairs, 10.0, 8.0, 30.0);
+        assert_eq!(short.last().map(|(ch, _)| *ch), Some('…'));
+        let width = tabular_positions(&short, 10.0, 0.0).width;
+        assert!(width <= 30.0);
+        let tiny = truncate_pairs(&pairs, 10.0, 8.0, 5.0);
+        assert_eq!(tiny, vec![('…', 8.0)]);
+    }
+
+    #[test]
+    fn secondary_text_contrast_meets_aa_on_ink() {
+        for background in [BG_TOP, BG_BOTTOM] {
+            let foreground = composite_over(background);
+            let ratio = contrast_ratio(foreground, as_rgb(background));
+            assert!(
+                ratio >= 4.5,
+                "contraste {ratio:.2} insuficiente sobre {background:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn real_font_tabular_cells_are_equal() {
+        let ctx = crate::egui::Context::default();
+        install_fonts(&ctx);
+        let full_output = ctx.run_pass(crate::egui::RawInput::default(), |ctx| {
+            let font = inter_semibold(TEMP_SIZE);
+            let cell = ctx.fonts_mut(|fonts| {
+                ('0'..='9')
+                    .map(|digit| fonts.glyph_width(&font, digit))
+                    .fold(0.0_f32, f32::max)
+            });
+            assert!(cell > 0.0);
+            let advances = |text: &str| -> Vec<(char, f32)> {
+                text.chars()
+                    .map(|ch| (ch, ctx.fonts_mut(|fonts| fonts.glyph_width(&font, ch))))
+                    .collect()
+            };
+            let first = tabular_positions(&advances("24"), cell, 0.0);
+            let second = tabular_positions(&advances("25"), cell, 0.0);
+            assert!((first.width - second.width).abs() < 0.001);
+            assert!((first.positions[1] - cell).abs() < 0.001);
+            let widths = |text: &str| tabular_positions(&advances(text), cell, 0.0).width;
+            let one = widths("9°");
+            let two = widths("19°");
+            let three = widths("100°");
+            assert!((two - one - cell).abs() < 0.001);
+            assert!((three - two - cell).abs() < 0.001);
+            let narrowest = advances("0123456789")
+                .into_iter()
+                .map(|(_, advance)| advance)
+                .fold(f32::INFINITY, f32::min);
+            assert!(
+                narrowest < cell,
+                "Inter deberia tener digitos mas estrechos que la celda"
+            );
+        });
+        full_output.drop_without_applying_deltas();
     }
 }
